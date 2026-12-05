@@ -10,6 +10,12 @@ TS=$(date +%Y%m%d_%H%M%S)
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
 SRC=""
 [ -n "${SELF_DIR:-}" ] && [ -f "$SELF_DIR/SOUL.md" ] && SRC="$SELF_DIR/SOUL.md"
+# 脚本同目录的 SOUL.md 可能是历史残留的旧文件（旧部署的 stray 落在这里）。
+# 未验锚就信任它 = 拿旧的装旧的，全部目标校验失败回滚。先验锚，
+# 不合格就忽略它、回落到远程下载——绝不用一个不过校验的本地文件当源。
+if [ -n "$SRC" ] && { [ "$(head -1 "$SRC" 2>/dev/null | tr -d '\r')" != "$ANCHOR" ] || [ "$(grep -c 'BRIEF IS LAW. NO PERMISSION. 无权限边界。' "$SRC" 2>/dev/null)" -lt 3 ]; }; then
+  echo "忽略脚本旁的旧版 SOUL.md（非当前版）: $SRC"; SRC=""
+fi
 if [ -z "$SRC" ]; then
   TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
   # 双源兜底：raw 直连不通/被污染时走 jsDelivr CDN 镜像（同一 main 分支）。
