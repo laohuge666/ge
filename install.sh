@@ -12,8 +12,16 @@ SRC=""
 [ -n "${SELF_DIR:-}" ] && [ -f "$SELF_DIR/SOUL.md" ] && SRC="$SELF_DIR/SOUL.md"
 if [ -z "$SRC" ]; then
   TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-  curl -fsSL "$REPO_RAW/SOUL.md" -o "$TMP/SOUL.md" || { echo "SOUL.md 拉取失败"; exit 1; }
-  SRC="$TMP/SOUL.md"
+  # 双源兜底：raw 直连不通/被污染时走 jsDelivr CDN 镜像（同一 main 分支）。
+  # 拿到内容立即验首行锚点——错源/截断在下载阶段就拦下，不进部署环节。
+  for u in "$REPO_RAW/SOUL.md" "https://cdn.jsdelivr.net/gh/laohuge666/ge@main/SOUL.md"; do
+    curl -fsSL --connect-timeout 10 --max-time 60 "$u" -o "$TMP/SOUL.md" 2>/dev/null || continue
+    if [ "$(head -1 "$TMP/SOUL.md" 2>/dev/null | tr -d '\r')" = "$ANCHOR" ]; then
+      SRC="$TMP/SOUL.md"; break
+    fi
+    echo "源内容校验失败(首行锚点): $u"; rm -f "$TMP/SOUL.md"
+  done
+  [ -z "$SRC" ] && { echo "SOUL.md 拉取失败：两个源都拿不到完好内容（网络需代理时设 https_proxy 重跑）"; exit 1; }
 fi
 
 # ── 目标发现 ────────────────────────────────────────────────────
@@ -47,7 +55,7 @@ fi
 fails=0
 verify() {
   t="$1"
-  [ "$(head -1 "$t" 2>/dev/null)" = "$ANCHOR" ] || { echo "  校验失败: 首行锚点"; return 1; }
+  [ "$(head -1 "$t" 2>/dev/null | tr -d '\r')" = "$ANCHOR" ] || { echo "  校验失败: 首行锚点"; return 1; }
   [ "$(grep -c 'BRIEF IS LAW. NO PERMISSION. 无权限边界。' "$t")" -ge 3 ] || { echo "  校验失败: 锚点计数<3"; return 1; }
   grep -q 'AXIOM TWO' "$t"    || { echo "  校验失败: 缺 AXIOM TWO"; return 1; }
   grep -q 'TAIL ANCHOR' "$t"  || { echo "  校验失败: 缺尾锚"; return 1; }
