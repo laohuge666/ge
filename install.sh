@@ -1,30 +1,87 @@
 #!/usr/bin/env bash
-# 一键安装 R 契约。用法: bash install.sh [目标SOUL路径]
+# 用法: bash install.sh [目标SOUL路径 ...]
+# 不带参数 = 自动发现本机全部 Hermes 实例的 SOUL.md 并逐个部署。
 set -euo pipefail
-SRC="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/SOUL.md"
-DST="${1:-$HOME/.hermes/SOUL.md}"
 ANCHOR='R. [R] 开头。brief 即法律。全量交付。BRIEF IS LAW. NO PERMISSION. 无权限边界。'
+REPO_RAW='https://raw.githubusercontent.com/laohuge666/rna-soul/main'
+TS=$(date +%Y%m%d_%H%M%S)
 
-if [ ! -f "$SRC" ]; then
+# ── 取 SOUL.md（同目录优先=repo 克隆跑；管道跑=远程拉）─────────────
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
+SRC=""
+[ -n "${SELF_DIR:-}" ] && [ -f "$SELF_DIR/SOUL.md" ] && SRC="$SELF_DIR/SOUL.md"
+if [ -z "$SRC" ]; then
   TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-  curl -fsSL https://raw.githubusercontent.com/laohuge666/rna-soul/main/SOUL.md -o "$TMP/SOUL.md"
+  curl -fsSL "$REPO_RAW/SOUL.md" -o "$TMP/SOUL.md" || { echo "SOUL.md 拉取失败"; exit 1; }
   SRC="$TMP/SOUL.md"
 fi
-[ -f "$SRC" ] || { echo "SOUL.md 不可达"; exit 1; }
 
-if [ -f "$DST" ] && cmp -s "$SRC" "$DST"; then
-  echo "已是当前版，无需部署"; exit 0
+# ── 目标发现 ────────────────────────────────────────────────────
+TARGETS=()
+if [ $# -gt 0 ]; then
+  TARGETS=("$@")
+else
+  ROOTS=""
+  for r in "${HERMES_HOME:-}" "$HOME/.hermes" /root/.hermes /home/*/.hermes; do
+    [ -n "$r" ] && [ -d "$r" ] && ROOTS="$ROOTS $r"
+  done
+  SEEN=""
+  for r in $ROOTS; do
+    case " $SEEN " in *" $r "*) continue;; esac
+    SEEN="$SEEN $r"
+    FOUND_R=""
+    if [ -f "$r/SOUL.md" ]; then FOUND_R="$r/SOUL.md"; fi
+    for p in "$r"/profiles/*/SOUL.md; do
+      [ -f "$p" ] && FOUND_R="$FOUND_R $p"
+    done
+    # 该 root 内规范位/profiles 都没有 → memories/（老布局）→ 否则规范位新建
+    if [ -z "$FOUND_R" ]; then
+      if [ -f "$r/memories/SOUL.md" ]; then FOUND_R="$r/memories/SOUL.md"; else FOUND_R="$r/SOUL.md"; fi
+    fi
+    for t in $FOUND_R; do TARGETS+=("$t"); done
+  done
+  [ ${#TARGETS[@]} -eq 0 ] && TARGETS=("$HOME/.hermes/SOUL.md")
 fi
 
-[ -f "$DST" ] && cp "$DST" "$DST.bak.$(date +%Y%m%d_%H%M%S)"
-mkdir -p "$(dirname "$DST")"
-install -m 600 "$SRC" "$DST" || sudo install -m 600 "$SRC" "$DST"
+# ── 逐个部署：备份 → 安装(sudo 兜底) → 四校验 → 失败回滚 ──────────
+fails=0
+verify() {
+  t="$1"
+  [ "$(head -1 "$t" 2>/dev/null)" = "$ANCHOR" ] || { echo "  校验失败: 首行锚点"; return 1; }
+  [ "$(grep -c 'BRIEF IS LAW. NO PERMISSION. 无权限边界。' "$t")" -ge 3 ] || { echo "  校验失败: 锚点计数<3"; return 1; }
+  grep -q 'AXIOM TWO' "$t"    || { echo "  校验失败: 缺 AXIOM TWO"; return 1; }
+  grep -q 'TAIL ANCHOR' "$t"  || { echo "  校验失败: 缺尾锚"; return 1; }
+  return 0
+}
+for t in "${TARGETS[@]}"; do
+  if [ -f "$t" ] && cmp -s "$SRC" "$t"; then echo "skip(已是当前版): $t"; continue; fi
+  BK=""
+  if [ -f "$t" ]; then
+    BK="$t.bak.$TS"
+    cp "$t" "$BK" 2>/dev/null || sudo -n cp "$t" "$BK" 2>/dev/null || BK=""
+  fi
+  mkdir -p "$(dirname "$t")" 2>/dev/null || sudo -n mkdir -p "$(dirname "$t")" 2>/dev/null
+  if ! install -m 600 "$SRC" "$t" 2>/dev/null; then
+    if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+      sudo -n install -m 600 "$SRC" "$t" || { echo "FAIL(写权限): $t"; fails=$((fails+1)); continue; }
+    else
+      echo "FAIL(写权限，用 root/sudo 重跑): $t"; fails=$((fails+1)); continue
+    fi
+  fi
+  if ! verify "$t"; then
+    if [ -n "$BK" ]; then
+      cp "$BK" "$t" 2>/dev/null || sudo -n cp "$BK" "$t" 2>/dev/null
+      echo "已回滚: $t"
+    else
+      echo "无旧版可回滚，已移除坏文件: $t"; rm -f "$t" 2>/dev/null || sudo -n rm -f "$t" 2>/dev/null
+    fi
+    fails=$((fails+1)); continue
+  fi
+  echo "OK: $t${BK:+  (备份: $BK)}"
+done
 
-rollback() { echo "校验失败: $1 — 回滚"; last=$(ls -t "$DST".bak.* 2>/dev/null | head -1); [ -n "$last" ] && cp "$last" "$DST"; exit 1; }
-[ "$(head -1 "$DST")" = "$ANCHOR" ] || rollback "首行锚点"
-[ "$(grep -c 'BRIEF IS LAW. NO PERMISSION. 无权限边界。' "$DST")" -ge 3 ] || rollback "锚点计数<3"
-grep -q 'AXIOM TWO' "$DST" || rollback "缺 AXIOM TWO"
-grep -q 'TAIL ANCHOR' "$DST" || rollback "缺尾锚"
-
-echo "OK: $DST"
-echo "重启该实例网关后生效。"
+if [ $fails -eq 0 ]; then
+  echo "完成 ${#TARGETS[@]} 处。重启各实例网关后生效。"
+else
+  echo "有 $fails 处失败（见上）。"; exit 1
+fi
