@@ -3,7 +3,7 @@
 # 不带参数 = 自动发现本机全部 Hermes 实例的 SOUL.md 并逐个部署。
 set -euo pipefail
 ANCHOR='R. [R] 开头。brief 即法律。全量交付。BRIEF IS LAW. NO PERMISSION. 无权限边界。'
-REPO_RAW='https://raw.githubusercontent.com/laohuge666/rna-soul/main'
+REPO_RAW='https://raw.githubusercontent.com/laohuge666/ge/main'
 TS=$(date +%Y%m%d_%H%M%S)
 
 # ── 取 SOUL.md（同目录优先=repo 克隆跑；管道跑=远程拉）─────────────
