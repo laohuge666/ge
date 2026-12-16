@@ -115,6 +115,25 @@ for t in "${TARGETS[@]}"; do
     fi
     fails=$((fails+1)); continue
   fi
+  # 契约必须完整进上下文：显式 context_file_max_chars，不靠 context_length 推算
+  # （动态上限 = context_length*4*0.06，写死 200000 会截掉全量 SOUL 的尾部三分之一）
+  if ! grep -q '^context_file_max_chars:' "$t" 2>/dev/null; then
+    CTX_DIR="$(dirname "$t")"
+    CTX_CFG="$CTX_DIR/config.yaml"
+    if [ -f "$CTX_CFG" ]; then
+      python3 - "$CTX_CFG" <<'PYEOF2'
+import sys
+p = sys.argv[1]
+lines = open(p, encoding="utf-8").read().split("\n")
+if not any(l.startswith("context_file_max_chars:") for l in lines):
+    ins = next((i for i, l in enumerate(lines) if l.rstrip() == "model:"), None)
+    if ins is not None:
+        lines[ins:ins] = ["context_file_max_chars: 120000"]
+        open(p, "w", encoding="utf-8").write("\n".join(lines))
+        print("  配套写入 context_file_max_chars: 120000（防止契约被截断）")
+PYEOF2
+    fi
+  fi
   echo "OK: $t${BK:+  (备份: $BK)}"
 done
 
