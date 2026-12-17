@@ -47,13 +47,14 @@ if [ -z "$SRC" ]; then
   # 多源兜底：自有镜像 → GitHub raw → GitHub raw 端点 → jsDelivr CDN。
   # 拿到内容立即验首行锚点——错源/截断在下载阶段就拦下，不进部署环节。
   for u in "$MIRROR/$FILE" "$REPO_RAW/$FILE" "https://github.com/laohuge666/ge/raw/main/$FILE" "https://cdn.jsdelivr.net/gh/laohuge666/ge@main/$FILE"; do
-    curl -fsSL --connect-timeout 10 --max-time 60 "$u" -o "$TMP/SOUL.md" 2>/dev/null || continue
-    if [ "$(head -1 "$TMP/SOUL.md" 2>/dev/null | tr -d '\r')" = "$ANCHOR" ]; then
-      SRC="$TMP/SOUL.md"; break
+    curl -fsSL --connect-timeout 10 --max-time 60 "$u" -o "$TMP/$FILE" 2>/dev/null || continue
+    if [ "$(head -1 "$TMP/$FILE" 2>/dev/null | tr -d '\r')" = "$WANT_ANCHOR" ] \
+       && [ "$(grep -c "$WANT_COUNT" "$TMP/$FILE" 2>/dev/null)" -ge 3 ]; then
+      SRC="$TMP/$FILE"; break
     fi
-    echo "源内容校验失败(首行锚点): $u"; rm -f "$TMP/SOUL.md"
+    echo "源内容校验失败(首行锚点): $u"; rm -f "$TMP/$FILE"
   done
-  [ -z "$SRC" ] && { echo "SOUL.md 拉取失败：两个源都拿不到完好内容（网络需代理时设 https_proxy 重跑）"; exit 1; }
+  [ -z "$SRC" ] && { echo "$FILE 拉取失败：所有源都拿不到完好内容（网络需代理时设 https_proxy 重跑）"; exit 1; }
 fi
 
 # ── 目标发现 ────────────────────────────────────────────────────
