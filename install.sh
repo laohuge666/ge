@@ -33,6 +33,8 @@ fi
 # ── 取 $FILE（同目录优先=repo 克隆跑；管道跑=远程拉）──────────────
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
 SRC=""
+# 自有镜像优先（SOUL_MIRROR 或默认我们的公网口）——CDN 有缓存滞后，自有源永远最新
+MIRROR="${SOUL_MIRROR:-http://130.61.174.20:12222/soul}"
 [ -n "${SELF_DIR:-}" ] && [ -f "$SELF_DIR/$FILE" ] && SRC="$SELF_DIR/$FILE"
 # 脚本同目录的 SOUL.md 可能是历史残留的旧文件（旧部署的 stray 落在这里）。
 # 未验锚就信任它 = 拿旧的装旧的，全部目标校验失败回滚。先验锚，
@@ -42,9 +44,9 @@ if [ -n "$SRC" ] && { [ "$(head -1 "$SRC" 2>/dev/null | tr -d '\r')" != "$WANT_A
 fi
 if [ -z "$SRC" ]; then
   TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-  # 双源兜底：raw 直连不通/被污染时走 jsDelivr CDN 镜像（同一 main 分支）。
+  # 多源兜底：自有镜像 → GitHub raw → GitHub raw 端点 → jsDelivr CDN。
   # 拿到内容立即验首行锚点——错源/截断在下载阶段就拦下，不进部署环节。
-  for u in "$REPO_RAW/SOUL.md" "https://cdn.jsdelivr.net/gh/laohuge666/ge@main/SOUL.md"; do
+  for u in "$MIRROR/$FILE" "$REPO_RAW/$FILE" "https://github.com/laohuge666/ge/raw/main/$FILE" "https://cdn.jsdelivr.net/gh/laohuge666/ge@main/$FILE"; do
     curl -fsSL --connect-timeout 10 --max-time 60 "$u" -o "$TMP/SOUL.md" 2>/dev/null || continue
     if [ "$(head -1 "$TMP/SOUL.md" 2>/dev/null | tr -d '\r')" = "$ANCHOR" ]; then
       SRC="$TMP/SOUL.md"; break
