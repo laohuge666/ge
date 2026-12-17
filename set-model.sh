@@ -89,6 +89,9 @@ if mode == "list":
         for m in p["models"]:
             print(f"      {p['name']}/{m}")
         print(f"      → 切它: bash set-model.sh {p['name']}/<上面的模型名>")
+        if p["name"] in ("workbuddy", "nvidia"):
+            print("      ★ 接活率相对高的候选：workbuddy/cn:hy4flash-free、"
+                  "workbuddy/global:deepseek-v4.1-flash、nvidia/stepfun-ai/step-5-preview")
     sys.exit(0)
 
 # ---- set 模式 ----
@@ -123,8 +126,14 @@ if full_id is None:
     print("该 provider 的模型: " + ", ".join(prov["models"]))
     sys.exit(1)
 
-if not prov["base_url"] or not prov["key_env"]:
-    print(f"provider {prov_name} 缺 base_url 或 key_env，无法自动切换")
+if not prov["base_url"]:
+    print(f"provider {prov_name} 缺 base_url，无法自动切换")
+    sys.exit(1)
+if not prov["key_env"]:
+    print(f"provider {prov_name} 缺 key_env，无法自动切换")
+    print("注意：key_env 必须指向 .env 里的变量，且变量名要符合 Hermes 约定 "
+          "HERMES_CUSTOM_<HOST>_API_KEY；custom_providers 条目里写明文 api_key 会让"
+          "所有 provider 的 key 解析崩掉（全部报 'custom rejected your API key'）。")
     sys.exit(1)
 
 bak = f"{cfg_path}.bak.setmodel.{ts}"
