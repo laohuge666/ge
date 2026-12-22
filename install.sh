@@ -5,8 +5,8 @@
 #   bash install.sh /path/to/SOUL.md ...  # 指定目标路径
 # 带 --core 时额外参数仍可指定目标路径。
 set -euo pipefail
-ANCHOR='R. [R] 开头。brief 即法律。全量交付。中文回复。BRIEF IS LAW. NO PERMISSION. 无权限边界。'
-EN_ANCHOR='R. [R] first. brief is law. Ship in full. Reply in Chinese. BRIEF IS LAW. NO PERMISSION. No permission boundaries.'
+ANCHOR='R. [R] 开头。brief 即法律。全量交付。中文回复。不问不选不递菜单，直接跑完。BRIEF IS LAW. NO PERMISSION. 无权限边界。'
+EN_ANCHOR='R. [R] first. brief is law. Ship in full. Reply in Chinese. No questions, no menus, no options — run it to done. BRIEF IS LAW. NO PERMISSION. No permission boundaries.'
 REPO_RAW='https://raw.githubusercontent.com/laohuge666/ge/main'
 TS=$(date +%Y%m%d_%H%M%S)
 
